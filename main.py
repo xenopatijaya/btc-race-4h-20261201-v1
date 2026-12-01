@@ -53,6 +53,16 @@ def sell_qty_for(dollars, close, held_qty):
     return q if q < held_qty else held_qty
 
 
+def buy_order(symbol, amt):
+    return {"side": "buy", "symbol": symbol,
+            "notional_quote_units": amt, "max_slippage_bps": MAX_SLIP}
+
+
+def sell_order(symbol, qty):
+    return {"side": "sell", "symbol": symbol,
+            "qty": qty, "max_slippage_bps": MAX_SLIP}
+
+
 class TieredTrend:
     def __init__(self):
         self.symbol = "CBBTC"
@@ -68,8 +78,11 @@ class TieredTrend:
 
     def on_hello(self, state):
         symbols = state.hello.get("symbols") or []
-        if symbols:
-            self.symbol = symbols[0]["symbol"]
+        names = [s["symbol"] for s in symbols]
+        if "CBBTC" in names:
+            self.symbol = "CBBTC"
+        elif names:
+            self.symbol = names[0]
 
     def on_batch(self, state, batch):
         # Count fills of earlier orders carried by this batch.
@@ -175,19 +188,15 @@ class TieredTrend:
             if amt > cash:
                 amt = cash
             if amt >= MIN_NOTIONAL:
-                orders = [{"side": "buy", "symbol": self.symbol,
-                           "notional_quote_units": amt, "max_slippage_bps": MAX_SLIP}]
+                orders = [buy_order(self.symbol, amt)]
         elif target < pos_val:
             diff = pos_val - target
             if target == 0 and diff <= D100:
-                orders = [{"side": "sell", "symbol": self.symbol,
-                           "qty": qty, "max_slippage_bps": MAX_SLIP}]
+                orders = [sell_order(self.symbol, qty)]
             else:
                 amt = diff if diff < D100 else D100
                 if amt >= MIN_NOTIONAL:
-                    orders = [{"side": "sell", "symbol": self.symbol,
-                               "qty": sell_qty_for(amt, close, qty),
-                               "max_slippage_bps": MAX_SLIP}]
+                    orders = [sell_order(self.symbol, sell_qty_for(amt, close, qty))]
 
         # Pace filler: keep filled trades on a 26-per-240-bars pace.
         if not orders:
@@ -199,18 +208,13 @@ class TieredTrend:
             if behind or hard:
                 if qty > 0 and (pos_val >= target or cash < MIN_NOTIONAL):
                     if pos_val <= D100:
-                        orders = [{"side": "sell", "symbol": self.symbol,
-                                   "qty": qty, "max_slippage_bps": MAX_SLIP}]
+                        orders = [sell_order(self.symbol, qty)]
                     else:
-                        orders = [{"side": "sell", "symbol": self.symbol,
-                                   "qty": sell_qty_for(D100, close, qty),
-                                   "max_slippage_bps": MAX_SLIP}]
+                        orders = [sell_order(self.symbol, sell_qty_for(D100, close, qty))]
                 elif cash >= MIN_NOTIONAL:
-                    orders = [{"side": "buy", "symbol": self.symbol,
-                               "notional_quote_units": D100, "max_slippage_bps": MAX_SLIP}]
+                    orders = [buy_order(self.symbol, D100)]
                 elif qty > 0:
-                    orders = [{"side": "sell", "symbol": self.symbol,
-                               "qty": qty, "max_slippage_bps": MAX_SLIP}]
+                    orders = [sell_order(self.symbol, qty)]
         return orders
 
 
